@@ -2,13 +2,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod converter;
+mod datestamp;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use converter::{ConvResult, INPUT_EXTENSIONS, OutputFormat, Progress, collect_images, convert_batch};
+use converter::{ConvResult, INPUT_EXTENSIONS, Options, OutputFormat, Progress, collect_images, convert_batch};
 use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke};
 
 const APP_NAME: &str = "HeicDrop";
@@ -26,6 +27,7 @@ struct Summary {
     ok: usize,
     errors: Vec<(String, String)>,
     cancelled: bool,
+    no_date: usize,
     out_dir: PathBuf,
 }
 
@@ -33,6 +35,7 @@ struct App {
     files: Vec<PathBuf>,
     format: OutputFormat,
     merge_pdf: bool,
+    date_stamp: bool,
     last_dir: Option<PathBuf>,
     job: Option<Job>,
     summary: Option<Summary>,
@@ -56,12 +59,14 @@ impl App {
             .and_then(|f| OutputFormat::from_label(&f))
             .unwrap_or(OutputFormat::Jpeg);
         let merge_pdf = storage.and_then(|s| s.get_string("merge_pdf")).as_deref() == Some("1");
+        let date_stamp = storage.and_then(|s| s.get_string("date_stamp")).as_deref() == Some("1");
         let last_dir = storage.and_then(|s| s.get_string("last_dir")).map(PathBuf::from);
 
         let mut app = Self {
             files: Vec::new(),
             format,
             merge_pdf,
+            date_stamp,
             last_dir,
             job: None,
             summary: None,
@@ -135,7 +140,7 @@ impl App {
 
         let files = self.files.clone();
         let fmt = self.format;
-        let merge = self.merge_pdf && fmt == OutputFormat::Pdf;
+        let opts = Options { merge_pdf: self.merge_pdf && fmt == OutputFormat::Pdf, date_stamp: self.date_stamp };
         let progress = Arc::new(Progress::default());
         let (tx, rx) = mpsc::channel();
         {
@@ -143,7 +148,7 @@ impl App {
             let out_dir = out_dir.clone();
             let ctx = ctx.clone();
             std::thread::spawn(move || {
-                let res = convert_batch(&files, &out_dir, fmt, merge, &progress);
+                let res = convert_batch(&files, &out_dir, fmt, &opts, &progress);
                 let _ = tx.send(res);
                 ctx.request_repaint();
             });
@@ -164,7 +169,8 @@ impl App {
             })
             .collect();
         let cancelled = results.len() < job.total;
-        let summary = Summary { total: job.total, ok, errors, cancelled, out_dir: job.out_dir.clone() };
+        let no_date = results.iter().filter(|r| r.ok() && r.no_date).count();
+        let summary = Summary { total: job.total, ok, errors, cancelled, no_date, out_dir: job.out_dir.clone() };
         self.status = format!("{} image(s) convertie(s) sur {}.", ok, job.total);
 
         // Retire de la liste les images converties avec succès.
@@ -274,6 +280,12 @@ impl App {
             if s.cancelled {
                 ui.colored_label(Color32::from_rgb(180, 83, 9), "Conversion annulée avant la fin.");
             }
+            if s.no_date > 0 {
+                ui.colored_label(
+                    Color32::from_rgb(180, 83, 9),
+                    format!("{} image(s) sans date de prise de vue : converties sans la date.", s.no_date),
+                );
+            }
             if !s.errors.is_empty() {
                 ui.colored_label(Color32::from_rgb(185, 28, 28), format!("{} erreur(s) :", s.errors.len()));
                 egui::ScrollArea::vertical().max_height(160.0).show(ui, |ui| {
@@ -351,6 +363,10 @@ impl eframe::App for App {
                     }
                 });
             });
+            ui.add_enabled_ui(!busy, |ui| {
+                ui.checkbox(&mut self.date_stamp, "Ajouter la date et l'heure de prise de vue (coin inférieur droit)")
+                    .on_hover_text("Écrit la date et l'heure enregistrées par l'appareil photo, par ex. 2025-07-14 10:05");
+            });
 
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -413,6 +429,7 @@ impl eframe::App for App {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string("format", self.format.label().to_string());
         storage.set_string("merge_pdf", if self.merge_pdf { "1" } else { "0" }.to_string());
+        storage.set_string("date_stamp", if self.date_stamp { "1" } else { "0" }.to_string());
         if let Some(d) = &self.last_dir {
             storage.set_string("last_dir", d.display().to_string());
         }

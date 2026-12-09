@@ -29,13 +29,17 @@
 3. Conversion en lot rapide, sur tous les cœurs du processeur
 4. Regroupement de plusieurs images dans un seul PDF
 5. Rotation automatique et conservation des métadonnées (date, appareil, lieu)
-6. Aucun fichier écrasé : les doublons sont renommés automatiquement
-7. Entrée « Ouvrir avec » dans l'Explorateur Windows
-8. 100 % hors ligne, sans compte, sans publicité ni collecte de données
-9. Gratuit et open source
+6. Option pour inscrire la date et l'heure de prise de vue dans le coin de chaque photo
+7. Aucun fichier écrasé : les doublons sont renommés automatiquement
+8. Entrée « Ouvrir avec » dans l'Explorateur Windows
+9. 100 % hors ligne, sans compte, sans publicité ni collecte de données
+10. Gratuit et open source
 
 **Termes de recherche** (7 maximum) :
 `HEIC` · `HEIC en JPG` · `convertir HEIC` · `HEIF` · `photo iPhone` · `image en PDF` · `convertisseur image`
+
+**Notes de version 1.1.0** :
+> Nouvelle option : inscrire la date et l'heure de prise de vue dans le coin inférieur droit des images converties.
 
 **Notes de version 1.0.0** :
 > Première version : conversion HEIC et images courantes vers JPEG, PNG, PDF, WEBP, TIFF, BMP et GIF, glisser-déposer et traitement par lot.
@@ -75,7 +79,8 @@
 3. Fast batch conversion using all CPU cores
 4. Merge multiple images into a single PDF
 5. Automatic rotation, metadata preserved
-6. Never overwrites files
-7. 100% offline, no account, no ads, no data collection
+6. Optional date and time stamp in the corner of each photo
+7. Never overwrites files
+8. 100% offline, no account, no ads, no data collection
 
 **Search terms**: `HEIC` · `HEIC to JPG` · `HEIC converter` · `HEIF` · `iPhone photo` · `image to PDF` · `image converter`

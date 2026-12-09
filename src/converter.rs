@@ -82,11 +82,22 @@ pub struct Loaded {
     pub icc: Option<Vec<u8>>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ConvResult {
     pub source: PathBuf,
     pub output: Option<PathBuf>,
     pub error: Option<String>,
+    /// Tampon de date demandé mais aucune date de prise de vue trouvée dans la photo.
+    pub no_date: bool,
+}
+
+/// Options de conversion choisies dans l'interface.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Options {
+    /// PDF : regrouper toutes les images dans un seul fichier.
+    pub merge_pdf: bool,
+    /// Incruster la date et l'heure de prise de vue en bas à droite.
+    pub date_stamp: bool,
 }
 
 impl ConvResult {
@@ -529,6 +540,20 @@ impl Default for Progress {
     }
 }
 
+/// Charge l'image et applique les options (tampon de date).
+/// Renvoie aussi `true` si le tampon était demandé mais qu'aucune date n'a été trouvée.
+pub fn prepare(src: &Path, opts: &Options) -> Result<(Loaded, bool), String> {
+    let mut loaded = load(src)?;
+    let mut no_date = false;
+    if opts.date_stamp {
+        match loaded.exif.as_deref().and_then(crate::datestamp::photo_datetime) {
+            Some(text) => loaded.image = crate::datestamp::stamp(&loaded.image, &text),
+            None => no_date = true,
+        }
+    }
+    Ok((loaded, no_date))
+}
+
 fn name_of(p: &Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
@@ -539,7 +564,7 @@ pub fn convert_batch(
     sources: &[PathBuf],
     out_dir: &Path,
     fmt: OutputFormat,
-    merge_pdf: bool,
+    opts: &Options,
     progress: &Progress,
 ) -> Vec<ConvResult> {
     if let Err(e) = fs::create_dir_all(out_dir) {
@@ -547,8 +572,8 @@ pub fn convert_batch(
             .iter()
             .map(|s| ConvResult {
                 source: s.clone(),
-                output: None,
                 error: Some(format!("dossier de destination inaccessible : {e}")),
+                ..Default::default()
             })
             .collect();
     }
@@ -560,15 +585,15 @@ pub fn convert_batch(
         progress.done.fetch_add(1, Ordering::Relaxed);
     };
 
-    if fmt == OutputFormat::Pdf && merge_pdf {
-        let pages: Vec<(PathBuf, Option<Result<PdfPage, String>>)> = sources
+    if fmt == OutputFormat::Pdf && opts.merge_pdf {
+        let pages: Vec<(PathBuf, Option<Result<(PdfPage, bool), String>>)> = sources
             .par_iter()
             .map(|src| {
                 if progress.cancel.load(Ordering::Relaxed) {
                     return (src.clone(), None);
                 }
                 step(src);
-                let r = load(src).and_then(|l| PdfPage::from_image(&l.image));
+                let r = prepare(src, opts).and_then(|(l, nd)| Ok((PdfPage::from_image(&l.image)?, nd)));
                 finish();
                 (src.clone(), Some(r))
             })
@@ -579,11 +604,11 @@ pub fn convert_batch(
         for (src, r) in pages {
             match r {
                 None => {}
-                Some(Ok(p)) => {
+                Some(Ok((p, no_date))) => {
                     good.push(p);
-                    results.push(ConvResult { source: src, output: None, error: None });
+                    results.push(ConvResult { source: src, no_date, ..Default::default() });
                 }
-                Some(Err(e)) => results.push(ConvResult { source: src, output: None, error: Some(e) }),
+                Some(Err(e)) => results.push(ConvResult { source: src, error: Some(e), ..Default::default() }),
             }
         }
         if !good.is_empty() {
@@ -621,14 +646,14 @@ pub fn convert_batch(
                 return None;
             }
             step(src);
-            let r = load(src).and_then(|l| save(&l, fmt, dest));
+            let r = prepare(src, opts).and_then(|(l, nd)| save(&l, fmt, dest).map(|_| nd));
             if r.is_err() {
                 let _ = fs::remove_file(dest);
             }
             finish();
             Some(match r {
-                Ok(()) => ConvResult { source: src.clone(), output: Some(dest.clone()), error: None },
-                Err(e) => ConvResult { source: src.clone(), output: None, error: Some(e) },
+                Ok(no_date) => ConvResult { source: src.clone(), output: Some(dest.clone()), no_date, ..Default::default() },
+                Err(e) => ConvResult { source: src.clone(), error: Some(e), ..Default::default() },
             })
         })
         .collect()
@@ -652,7 +677,7 @@ mod tests {
     #[test]
     fn collects_only_supported_files() {
         let files = collect_images([fixtures()]);
-        assert_eq!(files.len(), 4);
+        assert_eq!(files.len(), 5);
     }
 
     #[test]
@@ -660,7 +685,7 @@ mod tests {
         let src = vec![fixtures().join("photo1.heic"), fixtures().join("alpha.heic"), fixtures().join("plain.jpg")];
         for fmt in OutputFormat::ALL {
             let out = tmp(fmt.label());
-            let res = convert_batch(&src, &out, fmt, false, &Progress::default());
+            let res = convert_batch(&src, &out, fmt, &Options::default(), &Progress::default());
             assert_eq!(res.len(), 3);
             for r in &res {
                 assert!(r.ok(), "{fmt:?} {:?}: {:?}", r.source, r.error);
@@ -684,7 +709,7 @@ mod tests {
     fn merged_pdf_and_errors() {
         let src = vec![fixtures().join("photo1.heic"), fixtures().join("broken.heic"), fixtures().join("plain.jpg")];
         let out = tmp("merge");
-        let res = convert_batch(&src, &out, OutputFormat::Pdf, true, &Progress::default());
+        let res = convert_batch(&src, &out, OutputFormat::Pdf, &Options { merge_pdf: true, ..Default::default() }, &Progress::default());
         assert_eq!(res.iter().filter(|r| r.ok()).count(), 2);
         assert!(!res[1].ok());
         let pdf = fs::read(out.join("images_converties.pdf")).unwrap();
@@ -696,7 +721,7 @@ mod tests {
     fn name_collisions_get_suffix() {
         let src = vec![fixtures().join("photo1.heic"), fixtures().join("photo1.heic")];
         let out = tmp("dup");
-        let res = convert_batch(&src, &out, OutputFormat::Png, false, &Progress::default());
+        let res = convert_batch(&src, &out, OutputFormat::Png, &Options::default(), &Progress::default());
         assert!(out.join("photo1.png").exists() && out.join("photo1 (1).png").exists(), "{res:?}");
     }
 
@@ -706,5 +731,44 @@ mod tests {
         let mut t = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0".to_vec();
         t = reset_orientation(t);
         assert_eq!(t[18], 1);
+    }
+}
+
+#[cfg(test)]
+mod date_stamp_tests {
+    use super::*;
+
+    fn fixtures() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+    }
+
+    #[test]
+    fn reads_capture_date_from_exif_sub_ifd_and_fallback() {
+        let dated = load(&fixtures().join("dated.jpg")).unwrap();
+        // DateTimeOriginal (sous-IFD EXIF) prime sur DateTime (IFD0)
+        assert_eq!(crate::datestamp::photo_datetime(dated.exif.as_deref().unwrap()).as_deref(), Some("2024-12-24 18:42"));
+        let heic = load(&fixtures().join("photo1.heic")).unwrap();
+        assert_eq!(crate::datestamp::photo_datetime(heic.exif.as_deref().unwrap()).as_deref(), Some("2025-07-14 10:00"));
+    }
+
+    #[test]
+    fn batch_with_date_stamp() {
+        let out = std::env::temp_dir().join(format!("heicdrop-test-stamp-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out);
+        let src = vec![fixtures().join("dated.jpg"), fixtures().join("photo1.heic"), fixtures().join("plain.jpg")];
+        let opts = Options { date_stamp: true, ..Default::default() };
+        let res = convert_batch(&src, &out, OutputFormat::Png, &opts, &Progress::default());
+        assert!(res.iter().all(|r| r.ok()), "{res:?}");
+        let by_name = |n: &str| res.iter().find(|r| r.source.ends_with(n)).unwrap().clone();
+        assert!(!by_name("dated.jpg").no_date);
+        assert!(!by_name("photo1.heic").no_date);
+        assert!(by_name("plain.jpg").no_date, "pas d'EXIF : signalé sans date");
+
+        let img = image::open(out.join("dated.png")).unwrap().to_rgb8();
+        let (w, h) = img.dimensions();
+        let white = (h * 3 / 4..h).flat_map(|y| (w / 2..w).map(move |x| (x, y)))
+            .filter(|&(x, y)| img.get_pixel(x, y).0.iter().all(|&c| c > 240)).count();
+        assert!(white > 300, "texte blanc attendu en bas à droite ({white} px)");
+        let _ = fs::remove_dir_all(&out);
     }
 }

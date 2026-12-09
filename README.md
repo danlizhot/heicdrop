@@ -22,6 +22,7 @@
 - **Formats de sortie** : JPEG, PNG, PDF (une page par image ou **un seul PDF regroupé**), WEBP, TIFF, BMP, GIF.
 - Les photos sont **redressées automatiquement** (orientation EXIF) et les **métadonnées** (date de prise de vue, appareil, GPS…) ainsi que le profil couleur sont conservés en JPEG, PNG et WEBP.
 - La transparence est conservée quand le format le permet (PNG, WEBP, TIFF, GIF) et remplacée par du blanc sinon.
+- Option **date et heure de prise de vue** incrustées dans le coin inférieur droit (lues dans les données EXIF de la photo).
 - **Aucun fichier n'est écrasé** : en cas de doublon, `photo (1).jpg`, `photo (2).jpg`…
 - Les images d'origine ne sont jamais modifiées.
 - 100 % hors ligne : aucune donnée n'est envoyée sur Internet.

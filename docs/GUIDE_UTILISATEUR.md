@@ -24,7 +24,7 @@ Vous pouvez ajouter des photos plusieurs fois de suite : elles s'ajoutent à la 
 
 ### 2. Choisissez le format de sortie
 
-![Liste de photos et choix du format PDF](screenshots/02-lot-pdf.png)
+![Liste de photos, format PDF et option date](screenshots/02-lot-pdf.png)
 
 Dans **Format de sortie**, choisissez :
 
@@ -36,6 +36,8 @@ Dans **Format de sortie**, choisissez :
 | **WEBP** | Pour un site web. Qualité parfaite. |
 | **TIFF** | Pour l'impression professionnelle ou l'archivage. |
 | **BMP** / **GIF** | Pour d'anciens logiciels qui n'acceptent que ces formats. |
+
+**Option date :** cochez **Ajouter la date et l'heure de prise de vue** pour écrire, dans le coin inférieur droit de chaque image, la date et l'heure enregistrées par l'appareil photo (par exemple `2025-07-14 10:05`), en blanc avec un contour sombre pour rester lisible. Une photo qui ne contient pas cette information (capture d'écran, image téléchargée…) est convertie sans date ; le résumé de fin indique combien de photos sont dans ce cas.
 
 **Option PDF :** cochez **Regrouper dans un seul PDF** pour obtenir **un seul document** contenant toutes les photos (une par page, dans l'ordre de la liste), nommé `images_converties.pdf`. Sinon, chaque photo devient son propre PDF.
 
@@ -57,7 +59,7 @@ Les photos converties avec succès disparaissent de la liste ; celles en erreur 
 - **Transparence** : conservée en PNG, WEBP, TIFF et GIF ; remplacée par un fond blanc en JPEG, PDF et BMP.
 - **Format des pages PDF** : A4, orientée automatiquement (portrait ou paysage), photo centrée avec une marge d'1 cm.
 - **Raccourci** : dans l'Explorateur Windows, faites un clic droit sur une photo HEIC → **Ouvrir avec** → **HeicDrop** (version Microsoft Store). Avec la version portable, vous pouvez aussi glisser des photos directement sur l'icône `HeicDrop.exe`.
-- HeicDrop se souvient de votre dernier format et du dernier dossier de destination.
+- HeicDrop se souvient de votre dernier format, de vos options et du dernier dossier de destination.
 - **Confidentialité** : tout se passe sur votre ordinateur. Aucune photo ni aucune donnée n'est envoyée sur Internet.
 
 ## Formats acceptés en entrée
@@ -70,6 +72,7 @@ HEIC, HEIF, HIF, JPEG/JPG, PNG, WEBP, TIFF, BMP, GIF, ICO, TGA, PPM/PGM/PBM, QOI
 |---|---|
 | « Aucune nouvelle image prise en charge » | Le fichier n'est pas une image reconnue, ou il est déjà dans la liste. |
 | Une photo est en erreur dans le résumé | Le fichier est probablement incomplet ou abîmé (ex. : transfert interrompu). Essayez de le recopier depuis le téléphone. |
+| La date n'apparaît pas sur certaines images | Ces fichiers ne contiennent pas de date de prise de vue (captures d'écran, images reçues par messagerie ou réseaux sociaux qui effacent ces informations). |
 | Je ne trouve pas mes photos converties | Elles sont dans le dossier choisi à l'étape 3. Cliquez sur **Ouvrir le dossier** dans le résumé. |
 | La conversion d'un gros lot est longue | C'est normal pour des centaines de photos ; HeicDrop utilise déjà tous les cœurs du processeur. Vous pouvez continuer à travailler en parallèle. |
 | Les photos de mon iPhone arrivent déjà en JPEG | Votre iPhone convertit automatiquement lors du transfert (Réglages → Photos → *Transférer sur Mac ou PC* → Automatique). HeicDrop est utile quand vous récupérez les originaux HEIC. |
